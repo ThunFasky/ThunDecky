@@ -1,0 +1,28 @@
+# Python and local virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# PyInstaller output
+build/
+dist/
+*.log
+
+# User-specific playback state and generated thumbnails
+player_state.json
+player_state.json.*
+thumb_map.json
+thumb_map.json.*
+track_volume_map.json
+track_volume_map.json.*
+saved_thumbnails/
+temp_audio_cache/
+window_guard.log
+
+# Editor and OS files
+.idea/
+.vscode/
+*.code-workspace
+Thumbs.db
+.DS_Store

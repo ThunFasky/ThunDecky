@@ -7,6 +7,7 @@
 | `assets/fonts/x14y20pxScoreDozer.ttf` | [hicc / x0y0pxFreeFont](https://hicchicc.github.io/00ff/) | 公式サイトの「独自ライセンス版フォント利用規約」。加工・再配布および `.ttf` のアプリ同梱を許可。フォント単体の販売は禁止。クレジットは任意。 |
 | `assets/fonts/PixelMplus12-Bold.ttf` | [itouhiro / PixelMplus](https://github.com/itouhiro/PixelMplus) | [M+ FONT LICENSE](https://github.com/itouhiro/PixelMplus/blob/master/misc/mplus_bitmap_fonts/LICENSE_E)。商用・非商用の複製と配布を許可。 |
 
-`Galmuri14.ttf` は現行のアプリから参照されていないため、この公開用フォルダには含めていない。元の作業フォルダには残してある。Galmuri 自体の公式ライセンスは [SIL Open Font License 1.1](https://github.com/quiple/galmuri) で、利用する場合は著作権表示とライセンス文の同梱条件を確認する。
+| `assets/fonts/Galmuri14.ttf` | [Lee Minseo / Galmuri](https://github.com/quiple/galmuri) | [SIL Open Font License 1.1](assets/fonts/Galmuri-OFL.md) |
+| `assets/fonts/Tektur-ExtraBold.ttf` | [Tektur Project Authors](https://github.com/googlefonts/tektur) | [SIL Open Font License 1.1](assets/fonts/Tektur-OFL.txt) |
 
-UI 画像の権利関係は元の作業フォルダに出典情報がなかったため、公開前に作者本人が確認する。
+PixelMplus のライセンスの写しは [PixelMplus-LICENSE.txt](assets/fonts/PixelMplus-LICENSE.txt) に収録。

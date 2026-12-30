@@ -1,65 +1,33 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_all
-import os
+from importlib.metadata import distribution
+from pathlib import Path
+import sys
 
-project_root = os.path.dirname(SPECPATH)
-datas = [
-    (os.path.join(project_root, 'assets', 'fonts'), 'assets/fonts'),
-    (os.path.join(project_root, 'assets', 'ui'), 'assets/ui'),
-]
-binaries = []
-hiddenimports = []
-tmp_ret = collect_all('moviepy')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('imageio')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('imageio_ffmpeg')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('proglog')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('decorator')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+project = Path(SPECPATH).parent
+fonts = ('x14y20pxScoreDozer.ttf', 'PixelMplus12-Bold.ttf', 'PixelMplus-LICENSE.txt',
+         'Galmuri14.ttf', 'Galmuri-OFL.md', 'Tektur-ExtraBold.ttf', 'Tektur-OFL.txt')
+ui = ('DustBox.png', 'FolderUI.png', 'NoImage.png', 'RoopUI_Off.png',
+      'RoopUI_On.png', 'ThunDuckyAppIcon.ico', 'ThunDuckyAppIcon.png')
+datas = [(str(project / 'assets/fonts' / name), 'assets/fonts') for name in fonts]
+datas.extend((str(project / 'assets/ui' / name), 'assets/ui') for name in ui)
+datas.extend((str(project / name), 'licenses')
+             for name in ('THIRD_PARTY_FONTS.md', 'THIRD_PARTY_SOFTWARE.md'))
+datas.extend((str(path), 'licenses')
+             for path in (project / 'packaging/licenses').glob('*.txt'))
+for name in ('numpy', 'Pillow', 'PyInstaller'):
+    package = distribution(name)
+    for entry in package.files:
+        if any(part.lower().endswith('.dist-info') for part in entry.parts) and (
+                'licenses' in entry.parts or entry.name.startswith(('LICENSE', 'COPYING'))):
+            target = Path('licenses') / name / Path(*entry.parts[1:-1])
+            datas.append((str(package.locate_file(entry)), str(target)))
+python_license = Path(sys.base_prefix) / 'LICENSE.txt'
+if python_license.is_file():
+    datas.append((str(python_license), 'licenses/CPython'))
 
-
-a = Analysis(
-    [os.path.join(project_root, 'src', 'music.py')],
-    pathex=[],
-    binaries=binaries,
-    datas=datas,
-    hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
-    noarchive=False,
-    optimize=0,
-)
+a = Analysis([str(project / 'src/music.py')], datas=datas)
 pyz = PYZ(a.pure)
-
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name='ThunDecky',
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-    icon=os.path.join(project_root, 'assets', 'ui', 'ThunDuckyAppIcon.ico'),
-)
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name='ThunDecky',
-)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='ThunDecky',
+          debug=False, strip=False, upx=False, console=False,
+          icon=str(project / 'assets/ui/ThunDuckyAppIcon.ico'))
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='ThunDecky')
