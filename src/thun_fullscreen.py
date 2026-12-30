@@ -22,6 +22,7 @@ class FullscreenMixin:
         self._fs_list = pg.Rect(0, u(88), split, bottom - u(88))
         self._fs_count = 7 if self._fs_list.h >= 7 * 108 else 5
         self._fs_pitch = self._fs_list.h / self._fs_count
+        self._fs_thumb_size = min(600, round(self._fs_pitch * .74))
         self._fs_rows = []
         self._fs_cover_x = u(99) + round(self._fs_pitch * .37)
         self.folder_button_rect = pg.Rect(0, 0, 46, 46)
@@ -205,7 +206,7 @@ class FullscreenMixin:
             _key_plate(self.screen, box, INK_HEADER, DIM)
         x = self._fs_cover_x
         y = box.centery
-        side = round(self._fs_pitch * .74)
+        side = self._fs_thumb_size
         label = self._sd_label(24 if u(24) >= 30 else 20, f'{index + 1:03}',
                                KEY if focus else MUTED, max_w=u(40))
         _center(self.screen, label, (u(63), y))

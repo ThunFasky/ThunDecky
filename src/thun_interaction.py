@@ -628,19 +628,16 @@ class InteractionMixin:
         self.poll_audio()
         self.poll_art()
         if self.playlist and self.mode == "PLAYER":
-            # Queue only covers that can appear on screen or at the destination.
-            center = self.current_index + round(self.visual_offset)
-            for off in (0, 1, -1):
-                self.get_art_data(center + off)
-            if self.is_animating and abs(self.anim_target_offset - self.visual_offset) > 1.5:
-                self.get_art_data(self.current_index + self.move_direction)
+            self.schedule_art()
 
     def run(self):
         self._frame_start = time.monotonic()
+        next_redraw = 0.
         try:
             while self.running:
                 self._enforce_window_size()
-                for event in pygame.event.get():
+                events = pygame.event.get()
+                for event in events:
                     self.handle_event(event)
                     if not self.running:
                         break
@@ -649,8 +646,11 @@ class InteractionMixin:
                 self.update()
                 if self.mode == "CROP":
                     self.draw_crop_mode()
-                else:
+                    next_redraw = 0.
+                elif events or self._frame_start >= next_redraw:
                     self.draw_player()
+                    # Poll input at 60 Hz, but do not copy an idle WQHD frame 60 times/s.
+                    next_redraw = self._frame_start + 1 if self._fullscreen_idle() else 0.
                 self.clock.tick(60)
         finally:
             try:
@@ -663,3 +663,12 @@ class InteractionMixin:
                 finally:
                     self.shutdown_presentation_data()
                     pygame.quit()
+
+    def _fullscreen_idle(self):
+        if not self.fullscreen or self.play_intent or self.is_animating or self.swiping:
+            return False
+        if self._art_pending or self._meta_requested or self.editing_knob or self.pressed_control:
+            return False
+        if self._v_loop != float(self.loop_one) or any(self._v_peak) or any(self._v_meter):
+            return False
+        return self.is_paused or self._fs_glyphs.get_width() <= self._fs_title.w - self._unit(40)

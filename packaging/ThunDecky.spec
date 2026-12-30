@@ -6,15 +6,14 @@ import sys
 project = Path(SPECPATH).parent
 fonts = ('x14y20pxScoreDozer.ttf', 'PixelMplus12-Bold.ttf', 'PixelMplus-LICENSE.txt',
          'Galmuri14.ttf', 'Galmuri-OFL.md', 'Tektur-ExtraBold.ttf', 'Tektur-OFL.txt')
-ui = ('DustBox.png', 'FolderUI.png', 'NoImage.png', 'RoopUI_Off.png',
-      'RoopUI_On.png', 'ThunDuckyAppIcon.ico', 'ThunDuckyAppIcon.png')
+ui = ('FolderUI.png', 'ThunDuckyAppIcon.ico', 'ThunDuckyAppIcon.png')
 datas = [(str(project / 'assets/fonts' / name), 'assets/fonts') for name in fonts]
 datas.extend((str(project / 'assets/ui' / name), 'assets/ui') for name in ui)
 datas.extend((str(project / name), 'licenses')
              for name in ('THIRD_PARTY_FONTS.md', 'THIRD_PARTY_SOFTWARE.md'))
 datas.extend((str(path), 'licenses')
              for path in (project / 'packaging/licenses').glob('*.txt'))
-for name in ('numpy', 'Pillow', 'PyInstaller'):
+for name in ('numpy', 'Pillow', 'PyInstaller', 'tinytag'):
     package = distribution(name)
     for entry in package.files:
         if any(part.lower().endswith('.dist-info') for part in entry.parts) and (

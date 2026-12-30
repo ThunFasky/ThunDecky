@@ -11,6 +11,7 @@ import time
 import wave
 
 import pygame
+from tinytag import TinyTag, TinyTagException
 
 from thun_paths import DATA_DIR, media_executable
 
@@ -58,6 +59,15 @@ def _wave_info(path):
 
 
 def _metadata(path):
+    if os.path.splitext(path)[1].lower() in (".mp3", ".flac", ".m4a"):
+        try:
+            tag = TinyTag.get(path)
+            if tag.duration and math.isfinite(tag.duration) and tag.duration > 0:
+                title = " ".join((tag.title or "").split())[:512]
+                artist = " ".join((tag.artist or "").split())[:512]
+                return tag.duration, title, artist
+        except (OSError, ValueError, TinyTagException):
+            pass
     try:
         result = subprocess.run(
             [media_executable("ffprobe"), "-v", "error", "-show_entries",

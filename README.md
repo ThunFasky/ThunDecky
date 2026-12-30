@@ -6,6 +6,10 @@
 
 [GitHub Releases](https://github.com/ThunFasky/ThunDecky/releases/latest) の `ThunDecky-<バージョン>-Windows-x64-Setup.exe` を実行する。対象は Windows 10 バージョン 2004 以降の x64 環境と Windows 11 x64。現在のユーザーにインストールされ、スタートメニューの **ThunDecky** から起動できる。
 
+インストール時にデスクトップにもショートカットを作成する。インストーラー版を更新するときは ThunDecky を閉じて新しいセットアップを実行する。既存のインストール先を自動で使用する。同じバージョンか、それより新しいバージョンが入っている場合はセットアップを終了する。
+
+v1.0.0 のポータブル版から移行する場合は、展開済みの `ThunDecky.exe` と同じフォルダーか、その `ThunDecky` フォルダーの親にセットアップを置いて実行する。その場所で更新され、Windows の「インストールされているアプリ」に登録される。
+
 左上のフォルダーボタンから曲の入ったフォルダーを選ぶ。右上の全画面ボタン、`F11`、`Alt + Enter` で全画面を切り替え、`Esc` で解除する。全画面では曲一覧、時計と日付、ジャケットとスペクトラム、時間目盛り付きの再生バーを表示する。
 
 設定と編集したジャケットは `%LOCALAPPDATA%\ThunDecky` に保存される。アップデートやアンインストール後も引き継げる。旧ポータブル版の設定を引き継ぐには、初回起動前に旧版のフォルダーにある `player_state.json`、`thumb_map.json`、`track_volume_map.json`、`saved_thumbnails` をこの保存先にコピーする。保存先の指定には `THUNDECKY_DATA_DIR` を使う。
@@ -34,7 +38,7 @@ $ffmpegBuild = Read-Host 'FFmpeg のビルド先'
 $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
 $appBuild = Join-Path $PWD 'dist\ThunDecky'
 $output = Join-Path $PWD 'dist'
-& $iscc '/DAppVersion=1.0.0' "/DAppBuild=$appBuild" "/DFFmpegBuild=$ffmpegBuild" "/O$output" packaging\ThunDecky.iss
+& $iscc '/DAppVersion=1.0.1' "/DAppBuild=$appBuild" "/DFFmpegBuild=$ffmpegBuild" "/O$output" packaging\ThunDecky.iss
 ```
 
 同梱物のライセンスは [フォント](THIRD_PARTY_FONTS.md) と [ソフトウェア](THIRD_PARTY_SOFTWARE.md) を参照。

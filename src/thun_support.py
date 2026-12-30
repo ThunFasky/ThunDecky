@@ -1,7 +1,6 @@
 """Bounded background presentation data; SDL surfaces stay on the UI thread."""
 from collections import OrderedDict
-from datetime import datetime
-import hashlib
+from math import floor
 import io
 import json
 import os
@@ -14,6 +13,7 @@ import threading
 import numpy as np
 import pygame
 from PIL import Image, ImageOps, ImageStat
+from tinytag import TinyTag, TinyTagException
 
 from thun_paths import DATA_DIR, media_executable
 
@@ -41,7 +41,7 @@ class PresentationData:
         self._art_pending = set()
         self._art_jobs = queue.Queue(16)
         self._art_results = queue.Queue(16)
-        self._art_jobs_guard = threading.Lock()
+        self._art_view = None
         self._present_stop = threading.Event()
         self._spectrum_jobs = queue.Queue(1)
         self._spectrum_active = None
@@ -64,6 +64,40 @@ class PresentationData:
             cache.popitem(last=False)
         return payload
 
+    def schedule_art(self):
+        """Only the UI thread schedules jobs. A size of zero denotes a full jacket."""
+        current = self.current_index
+        center = current + floor(self.visual_offset + .5)
+        destination = current + self.move_direction if self.is_animating else current
+        size = self._fs_thumb_size if self.fullscreen else 0
+        radius = self._fs_count // 2 + 1 if self.fullscreen else 2
+        view = (current, center, destination, size, radius, len(self.playlist))
+        if view == self._art_view:
+            return
+        self._art_view = view
+
+        # Discard work for rows scrolled past. Jobs already decoding or awaiting
+        # presentation stay in _art_pending and are never submitted twice.
+        while True:
+            try:
+                key, _ = self._art_jobs.get_nowait()
+            except queue.Empty:
+                break
+            self._art_pending.discard(key)
+        wanted = {}
+        for index in (destination, current):
+            wanted[self.playlist[index % len(self.playlist)]] = 0
+        for distance in range(radius + 1):
+            for index in (center + distance, center - distance):
+                wanted.setdefault(self.playlist[index % len(self.playlist)], size)
+        for path, side in wanted.items():
+            if path in self.art_cache or (side and (path, side) in self.small_art_cache):
+                continue
+            key = (path, self.art_generation, self._art_revision.get(path, 0), side)
+            if key not in self._art_pending:
+                self._art_jobs.put_nowait((key, self.thumb_map.get(path)))
+                self._art_pending.add(key)
+
     def get_art_data(self, index):
         theme = [(247, 201, 4)] * 9
         if not self.playlist:
@@ -72,50 +106,65 @@ class PresentationData:
         if path in self.art_cache:
             self.art_cache.move_to_end(path)
             return self.art_cache[path]
-        key = (path, self.art_generation, self._art_revision.get(path, 0))
-        if key not in self._art_pending and not self._present_stop.is_set():
-            try:
-                self._art_jobs.put_nowait((key, self.thumb_map.get(path)))
-                self._art_pending.add(key)
-            except queue.Full:
-                pass
+        if self.fullscreen:
+            small = self.small_art_cache.get((path, self._fs_thumb_size))
+            if small is not None:
+                return small, theme
         return self._get_placeholder_art(), theme
 
     def poll_art(self):
-        # Present up to two ready covers per frame, avoiding stalls on a burst.
-        for _ in range(2):
+        # Small thumbnails are already sized in the worker. Limit large uploads.
+        large = 0
+        for _ in range(10):
             try:
                 key, raw = self._art_results.get_nowait()
             except queue.Empty:
                 break
             self._art_pending.discard(key)
-            path, generation, revision = key
+            path, generation, revision, side = key
             if generation != self.art_generation or revision != self._art_revision.get(path, 0):
                 continue
             surf, colors = self._get_placeholder_art(), [(247, 201, 4)] * 9
             if raw is not None:
                 data, size, mode, colors = raw
                 try:
-                    surf = pygame.image.frombytes(data, size, mode).convert_alpha()
+                    surf = pygame.image.frombytes(data, size, mode).convert()
                 except pygame.error:
                     pass
-            self._keep(self.art_cache, path, (surf, colors), 20)
+            if side:
+                if surf.get_width() != side:
+                    surf = self._small_placeholder(side)
+                self._keep(self.small_art_cache, (path, side), surf, 72)
+            else:
+                self._keep(self.art_cache, path, (surf, colors), 20)
+                large += 1
+                if large == 2:
+                    break
+
+    def _small_placeholder(self, size):
+        key = (None, size)
+        if key not in self.small_art_cache:
+            small = pygame.transform.smoothscale(self._get_placeholder_art(), (size, size))
+            self._keep(self.small_art_cache, key, small, 72)
+        return self.small_art_cache[key]
 
     def get_small_art(self, index, size):
         size = max(1, min(600, int(size)))
         if not self.playlist:
             return None
         path = self.playlist[index % len(self.playlist)]
-        surface, _ = self.get_art_data(index)
-        ready = path in self.art_cache
-        key = (path if ready else None, size)
+        key = (path, size)
         if key in self.small_art_cache:
             self.small_art_cache.move_to_end(key)
             return self.small_art_cache[key]
+        if path not in self.art_cache:
+            return self._small_placeholder(size)
+        surface, _ = self.art_cache[path]
         small = surface if surface.get_size() == (size, size) else pygame.transform.smoothscale(surface, (size, size))
         return self._keep(self.small_art_cache, key, small, 72)
 
     def invalidate_art_caches(self, file_path=None):
+        self._art_view = None
         if file_path is None:
             self.art_generation += 1
             self._art_revision.clear()
@@ -144,10 +193,10 @@ class PresentationData:
                 key, thumb = self._art_jobs.get(timeout=.15)
             except queue.Empty:
                 continue
-            path, generation, revision = key
+            path, generation, revision, side = key
             if generation != self.art_generation:
                 continue
-            result = self._read_cover(path, thumb)
+            result = self._read_cover(path, thumb, side)
             while not self._present_stop.is_set() and generation == self.art_generation:
                 try:
                     self._art_results.put((key, result), timeout=.1)
@@ -155,10 +204,15 @@ class PresentationData:
                 except queue.Full:
                     continue
 
-    def _read_cover(self, path, custom):
+    def _read_cover(self, path, custom, thumbnail_size=0):
+        limit = thumbnail_size or 896
+
         def fit(source):
-            # Keep jacket detail for large displays without upsampling tiny sources.
-            side = min(896, *source.size)
+            # JPEG can downsample while decoding. Keep the original center crop.
+            source.draft("RGB", (limit, limit))
+            side = thumbnail_size or min(limit, *source.size)
+            if thumbnail_size and min(source.size) >= side * 4:
+                source = source.reduce(min(source.size) // (side * 2))
             return ImageOps.fit(source.convert("RGB"), (side, side), Image.Resampling.LANCZOS)
 
         ext = Path(path).suffix.lower()
@@ -175,14 +229,25 @@ class PresentationData:
                 if ext == ".gif":
                     with Image.open(path) as original:
                         image = fit(original)
-                elif ext in (".mp3", ".flac", ".m4a", ".mp4"):
+                elif ext in (".mp3", ".flac", ".m4a"):
+                    try:
+                        embedded = TinyTag.get(path, image=True, duration=False).images.any
+                        if embedded is None:
+                            return None
+                        with Image.open(io.BytesIO(embedded.data)) as original:
+                            image = fit(original)
+                    except (TinyTagException, OSError, ValueError):
+                        pass
+                if image is None and ext in (".mp3", ".flac", ".m4a", ".mp4"):
                     offsets = (["-ss", "1"], []) if ext == ".mp4" else ([],)
                     for offset in offsets:
                         result = subprocess.run(
-                            [media_executable("ffmpeg"), "-nostdin", "-loglevel", "error", *offset,
+                            [media_executable("ffmpeg"), "-nostdin", "-loglevel", "error",
+                             "-threads", "2", "-filter_threads", "1", *offset,
                              "-i", path, "-map", "0:v:0", "-frames:v", "1", "-vf",
-                             "scale=896:896:force_original_aspect_ratio=decrease",
-                             "-c:v", "png", "-f", "image2pipe", "pipe:1"],
+                             f"scale={limit}:{limit}:force_original_aspect_ratio=decrease",
+                             "-c:v", "png", "-compression_level", "1", "-threads", "1",
+                             "-f", "image2pipe", "pipe:1"],
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                         if result.returncode == 0 and result.stdout:
@@ -193,12 +258,14 @@ class PresentationData:
                         image = fit(original)
             if image is None:
                 return None
+            if thumbnail_size:
+                return image.tobytes(), image.size, image.mode, None
             colors = []
             sample = image.resize((250, 250), Image.Resampling.LANCZOS)
             for x, y in ((0, 0), (125, 0), (249, 0), (249, 125), (249, 249), (125, 249), (0, 249), (0, 125)):
                 region = sample.crop((max(0,x-10),max(0,y-10),min(250,x+10),min(250,y+10)))
                 colors.append(tuple(map(int, ImageStat.Stat(region).mean[:3])))
-            colors.append(self.extract_dominant_color(image))
+            colors.append(self.extract_dominant_color(sample))
             return image.tobytes(), image.size, image.mode, colors
         except Exception:
             return None
